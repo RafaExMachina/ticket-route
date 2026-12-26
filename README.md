@@ -1,10 +1,23 @@
-# TicketRoute | Triagem de chamados · Datathon, etapa 1
+# TicketRoute | Triagem e consulta de manuais
 
-O objetivo é decidir qual equipe deve receber um chamado. A API retorna também um indicador para a futura consulta de manuais. Docker, RAG e monitoramento de drift ficam para as etapas seguintes.
+A API classifica chamados em inglês. A etapa 2 começa com uma busca local em português, disponível como módulo Python. O endpoint `/chat` ainda está em desenvolvimento.
+
+## Etapa 2 · Busca no manual
+
+O [manual fictício do TR-100](docs/manual.pdf) contém três procedimentos. O PyPDFLoader do LangChain lê cada página e o RecursiveCharacterTextSplitter cria trechos de até 410 caracteres com sobreposição de até 60. O índice FAISS compara vetores TF-IDF normalizados por produto interno. A busca retorna até três trechos com similaridade mínima de 0,12, um valor experimental. A recuperação depende de termos em comum e pode perder sinônimos.
+
+Com as dependências instaladas, execute na raiz do projeto. Este teste dispensa treino, MLflow e chave de API.
+
+```bash
+python -m pytest -q tests/test_retrieval.py
+python -c 'from src.retrieval import ManualIndex; print(ManualIndex().search("Como reiniciar o roteador?")[0])'
+```
+
+O primeiro trecho deve citar a página 2 e a espera de 30 segundos.
 
 ## Executar no Ubuntu com Python 3.12
 
-Abra dois terminais na pasta `suporte_tecnico`. Use CPU. Caso tenha o uv instalado, ele pode obter o Python 3.12 mesmo quando o Python do sistema for mais recente.
+Abra dois terminais na pasta `ticket-route`. Use CPU. Caso tenha o uv instalado, ele pode obter o Python 3.12 mesmo quando o Python do sistema for mais recente.
 
 **Terminal 1** — ambiente e servidor de experimentos
 
