@@ -47,7 +47,7 @@ def generate(prompt: str) -> str:
         }
     elif provider == "gemini":
         key = cfg.get("GEMINI_API_KEY")
-        model = cfg.get("GEMINI_MODEL", "gemini-2.5-flash")
+        model = cfg.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
         if not key or not re.fullmatch(r"[A-Za-z0-9._-]+", model or ""):
             raise ProviderError("Configure GEMINI_API_KEY e GEMINI_MODEL.")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -72,6 +72,18 @@ def generate(prompt: str) -> str:
             text = "".join(p["text"] for p in parts if not p.get("thought"))
         if isinstance(text, str) and text.strip():
             return text.strip()
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        hint = {
+            400: "Confira os parâmetros e a credencial.",
+            401: "Confira a credencial.",
+            403: "Confira as permissões da credencial.",
+            404: "Modelo ou endpoint indisponível. Confira a configuração.",
+            429: "Limite de requisições ou cota atingido.",
+        }.get(status, "Confira a disponibilidade do serviço.")
+        raise ProviderError(f"{provider} HTTP {status}. {hint}") from None
+    except httpx.TimeoutException:
+        raise ProviderError(f"Tempo de espera esgotado para {provider}.") from None
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         pass
     raise ProviderError(f"Falha na resposta de {provider}. Confira serviço e modelo.")

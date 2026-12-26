@@ -4,10 +4,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import joblib
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.data import clean
+from src.llm import ProviderError
+from src.rag import answer
+from src.retrieval import ManualIndex
 from src.routing import classify
 
 
@@ -62,10 +65,11 @@ async def lifespan(app):
     app.state.bundle = joblib.load(path)
     if "threshold" not in app.state.bundle:
         raise RuntimeError("Modelo antigo. Execute python -m src.train.")
+    app.state.manual = ManualIndex()
     yield
 
 
-app = FastAPI(title="Triagem de suporte", version="1.0", lifespan=lifespan)
+app = FastAPI(title="TicketRoute", version="0.2.0", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -92,3 +96,38 @@ def predict(ticket: Ticket):
     labels, _, send = classify(bundle["model"], [ticket.texto], bundle["threshold"])
     return Result(categoria=labels[0], encaminhar_rag=bool(send[0]),
                   run_id=bundle["run_id"])
+
+
+class ChatRequest(BaseModel):
+    """Pergunta sobre o manual em português."""
+
+    model_config = ConfigDict(extra="forbid")
+    pergunta: str = Field(min_length=1, max_length=1000, pattern="[A-Za-zÀ-ÖØ-öø-ÿ]",
+                          examples=["Como reiniciar o roteador?"])
+
+
+class ChatResponse(BaseModel):
+    """Resposta e páginas recuperadas, numeradas a partir de um."""
+
+    resposta: str
+    paginas: list[int]
+
+
+@app.post("/chat", response_model=ChatResponse, summary="Consultar o manual do TR-100",
+          responses={503: {"description": "Provedor de geração indisponível"}})
+def chat(body: ChatRequest):
+    """Consulta o manual em português. Bloqueios e recusas retornam páginas vazias.
+
+    Args:
+        body: Pergunta validada.
+
+    Returns:
+        Resposta do pipeline com as páginas de contexto.
+
+    Raises:
+        HTTPException: Se o provedor estiver indisponível.
+    """
+    try:
+        return answer(app.state.manual, body.pergunta.strip())
+    except ProviderError:
+        raise HTTPException(status_code=503, detail="Serviço de geração indisponível.") from None

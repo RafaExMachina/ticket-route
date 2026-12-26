@@ -92,3 +92,21 @@ def test_timeout(monkeypatch):
     with pytest.raises(llm.ProviderError):
         llm.generate("teste")
     post.assert_called_once()
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 503])
+def test_provider_status(monkeypatch, status):
+    """Preserva o código HTTP sem revelar dados do provedor.
+
+    Args:
+        monkeypatch: Substitui a comunicação HTTP.
+        status: Código retornado pela API.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "teste")
+    response = httpx.Response(status, text="privado", request=httpx.Request(
+        "POST", "https://example.org"))
+    monkeypatch.setattr(httpx, "post", Mock(return_value=response))
+    with pytest.raises(llm.ProviderError, match=f"HTTP {status}") as error:
+        llm.generate("teste")
+    assert "privado" not in str(error.value)
