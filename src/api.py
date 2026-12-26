@@ -5,6 +5,8 @@ from pathlib import Path
 
 import joblib
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.data import clean
@@ -131,3 +133,50 @@ def chat(body: ChatRequest):
         return answer(app.state.manual, body.pergunta.strip())
     except ProviderError:
         raise HTTPException(status_code=503, detail="Serviço de geração indisponível.") from None
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    """Evita refletir o conteúdo recebido nos erros HTTP 422.
+
+    Args:
+        request: Requisição rejeitada.
+        exc: Falha de validação do FastAPI.
+
+    Returns:
+        Erros sem valores, nomes arbitrários de campos ou contexto privado.
+    """
+    errors = [{"loc": ["body"], "msg": "Entrada inválida.", "type": err["type"]}
+              for err in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
+class SupportRequest(Ticket, ChatRequest):
+    """Chamado em inglês e pergunta correspondente em português."""
+
+
+class SupportResult(Result):
+    """Decisão de triagem e eventual consulta ao manual."""
+
+    consulta: ChatResponse | None
+    revisao_humana: bool
+
+
+@app.post("/support", response_model=SupportResult, summary="Triar e consultar o manual",
+          responses={503: {"description": "Provedor indisponível"}})
+def support(body: SupportRequest):
+    """Aciona o manual somente quando a política de triagem autoriza.
+
+    Args:
+        body: Chamado e pergunta fornecidos pelo cliente.
+
+    Returns:
+        Categoria, autorização, resultado da consulta e necessidade de revisão.
+    """
+    decision = predict(body)
+    result = None
+    if decision.encaminhar_rag:
+        result = ChatResponse.model_validate(chat(body))
+    review = (decision.categoria == "indeterminado" or
+              (decision.categoria == "tecnico" and not (result and result.paginas)))
+    return SupportResult(**decision.model_dump(), consulta=result, revisao_humana=review)
