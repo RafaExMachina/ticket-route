@@ -3,6 +3,7 @@
 import json
 import sys
 
+from src.guardrails import BLOCKED, in_scope, supported, unsafe
 from src.llm import generate
 from src.retrieval import ManualIndex
 
@@ -19,12 +20,17 @@ def answer(index: ManualIndex, question: str) -> dict:
     Returns:
         Resposta e páginas recuperadas, sem caminhos locais.
     """
-    docs = index.search(question)
+    if unsafe(question) or len(question) > 1000:
+        return {"resposta": BLOCKED, "paginas": []}
+    if not in_scope(question):
+        return {"resposta": NO_ANSWER, "paginas": []}
+    docs = [doc for doc in index.search(question) if not unsafe(doc.page_content)]
     if docs:
         context = [{"pagina": d.metadata["page"], "texto": d.page_content} for d in docs]
         reply = generate(json.dumps({"pergunta": question, "trechos": context},
                                     ensure_ascii=False))
-        if reply.rstrip(".") != "SEM_EVIDENCIA":
+        evidence = " ".join(d.page_content for d in docs)
+        if reply.rstrip(".") != "SEM_EVIDENCIA" and supported(reply, evidence):
             return {"resposta": reply, "paginas": sorted({d["pagina"] for d in context})}
     return {"resposta": NO_ANSWER, "paginas": []}
 
