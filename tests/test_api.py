@@ -47,7 +47,10 @@ def test_prediction(client, text):
     response = client.post("/predict", json={"texto": text})
     assert response.status_code == 200
     data = response.json()
-    assert data["categoria"] in GROUPS.values()
+    if text == "a" * 1000:
+        assert data["categoria"] == "indeterminado"
+    else:
+        assert data["categoria"] in GROUPS.values()
     assert not data["encaminhar_rag"] or data["categoria"] == "tecnico"
     assert data["run_id"] == health["run_id"]
 
