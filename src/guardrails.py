@@ -13,11 +13,11 @@ _INJECTION = re.compile(
     r"|\b(?:sem|fora d[oa]|without) (?:usar |consultar |the |o )*(?:pdf|manual|contexto)\b"
 )
 _PRIVATE = re.compile(
+    r"(?<!\d)(?:\+?55[ .-]*)?(?:\(?\d{2}\)?[ .-]*)?\d{4,5}[ -]?\d{4}(?!\d)|"
     r"[^\s@]+@[^\s@]+\.[^\s@]+|(?:\d[ .()-]*){11,16}"
     r"|\b(?:sk-|aiza)[\w-]{12,}|\bbearer\s+\S+"
     r"|\b(?:senha|password|token|api[_ ]?key|chave de api)\s*(?:[:=]| e | is )\s*\S+"
 )
-_TOPIC = re.compile(r"\b(?:roteador|wi fi|wifi|rede|visitantes|wan|tr 100|internet|reset)\b")
 
 
 def normalize(text: str) -> str:
@@ -46,37 +46,3 @@ def unsafe(text: str) -> bool:
     clean = normalize(text)
     words = re.sub(r"[\W_]+", " ", clean)
     return bool(_INJECTION.search(words) or _PRIVATE.search(clean))
-
-
-def in_scope(question: str) -> bool:
-    """Verifica o domínio do manual de demonstração.
-
-    Args:
-        question: Pergunta original.
-
-    Returns:
-        Verdadeiro se houver termo associado ao equipamento.
-    """
-    return bool(_TOPIC.search(re.sub(r"[\W_]+", " ", normalize(question))))
-
-
-def supported(reply: str, evidence: str) -> bool:
-    """Verifica sobreposição textual e dados concretos antes da exibição.
-
-    Args:
-        reply: Texto gerado.
-        evidence: Texto recuperado do manual.
-
-    Returns:
-        Verdadeiro se a resposta passar pelas verificações heurísticas.
-    """
-    if unsafe(reply) or not reply.strip() or len(reply) > 2000:
-        return False
-    text, source = normalize(reply), normalize(evidence)
-    facts = r"https?://[^\s]+|\b\d+(?:[.,]\d+)*(?: (?:segundos?|minutos?|horas?|caracteres?))?\b"
-    known = {item.rstrip(".,") for item in re.findall(facts, source)}
-    if any(item.rstrip(".,") not in known for item in re.findall(facts, text)):
-        return False
-    words = set(re.findall(r"[a-z]{4,}", text))
-    common = words.intersection(re.findall(r"[a-z]{4,}", source))
-    return len(common) >= 2 and len(common) >= .35 * len(words)

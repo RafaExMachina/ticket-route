@@ -3,7 +3,7 @@
 import json
 import sys
 
-from src.guardrails import BLOCKED, in_scope, supported, unsafe
+from src.guardrails import BLOCKED, unsafe
 from src.llm import generate
 from src.retrieval import ManualIndex
 
@@ -20,18 +20,25 @@ def answer(index: ManualIndex, question: str) -> dict:
     Returns:
         Resposta e páginas recuperadas, sem caminhos locais.
     """
-    if unsafe(question) or len(question) > 1000:
+    if len(question) > 1000 or unsafe(question):
         return {"resposta": BLOCKED, "paginas": []}
-    if not in_scope(question):
-        return {"resposta": NO_ANSWER, "paginas": []}
     docs = [doc for doc in index.search(question) if not unsafe(doc.page_content)]
     if docs:
-        context = [{"pagina": d.metadata["page"], "texto": d.page_content} for d in docs]
+        context = [{"id": i, "texto": doc.page_content} for i, doc in enumerate(docs, 1)]
         reply = generate(json.dumps({"pergunta": question, "trechos": context},
                                     ensure_ascii=False))
-        evidence = " ".join(d.page_content for d in docs)
-        if reply.rstrip(".") != "SEM_EVIDENCIA" and supported(reply, evidence):
-            return {"resposta": reply, "paginas": sorted({d["pagina"] for d in context})}
+        try:
+            result = json.loads(reply)
+        except (ValueError, RecursionError):
+            result = None
+        if isinstance(result, dict) and set(result) == {"ids"}:
+            ids = result["ids"]
+            if (isinstance(ids, list) and 0 < len(ids) <= len(docs)
+                    and all(type(i) is int and 1 <= i <= len(docs) for i in ids)
+                    and len(set(ids)) == len(ids)):
+                selected = [doc for i, doc in enumerate(docs, 1) if i in ids]
+                return {"resposta": "\n".join(d.page_content for d in selected),
+                        "paginas": sorted({d.metadata["page"] for d in selected})}
     return {"resposta": NO_ANSWER, "paginas": []}
 
 

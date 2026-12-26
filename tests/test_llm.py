@@ -31,7 +31,7 @@ def test_answer(monkeypatch, provider):
     """
     monkeypatch.setenv("LLM_PROVIDER", provider)
     monkeypatch.setenv("GEMINI_API_KEY", "teste")
-    reply = "Aguarde 30 segundos."
+    reply = '{"ids":[1]}'
 
     def post(url, **kwargs):
         """Simula o formato HTTP de cada provedor.
@@ -57,7 +57,7 @@ def test_answer(monkeypatch, provider):
 
     monkeypatch.setattr(httpx, "post", post)
     result = rag.answer(ManualIndex(), "Como reiniciar o roteador?")
-    assert result["resposta"] == reply
+    assert "30 segundos" in result["resposta"]
     assert 2 in result["paginas"]
 
 

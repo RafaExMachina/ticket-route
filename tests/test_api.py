@@ -118,10 +118,11 @@ def test_chat_pipeline(client, monkeypatch):
         client: Cliente HTTP.
         monkeypatch: Substitui o provedor externo.
     """
-    monkeypatch.setattr("src.rag.generate", lambda prompt: "Aguarde 30 segundos.")
+    monkeypatch.setattr("src.rag.generate", lambda prompt: '{"ids":[1]}')
     response = client.post("/chat", json={"pergunta": "Como reiniciar o roteador?"})
     assert response.status_code == 200
-    assert response.json() == {"resposta": "Aguarde 30 segundos.", "paginas": [2]}
+    assert response.json()["paginas"] == [2]
+    assert "30 segundos" in response.json()["resposta"]
 
 
 @pytest.mark.parametrize("question,message", [

@@ -1,6 +1,7 @@
 """Busca lexical no manual local de suporte."""
 
 from pathlib import Path
+import re
 
 import faiss
 import numpy as np
@@ -26,9 +27,16 @@ class ManualIndex:
         """
         pages = PyPDFLoader(str(path)).load()
         for number, page in enumerate(pages, start=1):
+            # Preserva os procedimentos e notas do TR-100 como unidades distintas.
+            text = re.sub(r"^TR-100[^\n]*\n|\nTicketRoute[^\n]*$", "", page.page_content)
+            text = re.sub(r"\n([123])\n", r"\n\1. ", text)
+            page.page_content = text.replace("\nNota\n", "\n\n")
             page.metadata = {"source": path.name, "page": number}
         splitter = RecursiveCharacterTextSplitter(chunk_size=410, chunk_overlap=60)
-        self.chunks = splitter.split_documents(pages)
+        sections = [Document(page_content=" ".join(part.split()), metadata=page.metadata)
+                    for page in pages for part in page.page_content.split("\n\n")
+                    if part.strip()]
+        self.chunks = splitter.split_documents(sections)
         if not self.chunks:
             raise ValueError("O manual precisa conter texto extraível.")
         self.vectorizer = TfidfVectorizer(
@@ -48,6 +56,15 @@ class ManualIndex:
         Returns:
             Trechos com pontuação mínima de 0,12 em ordem decrescente.
         """
+        # Uma palavra genérica como "roteador" não basta para fundamentar a consulta.
+        terms = set(self.vectorizer.build_analyzer()(question))
+        specific = {word for word in terms if " " not in word and len(word) >= 3}
+        specific -= {"roteador", "rede", "internet", "qual", "que", "com", "por",
+                     "uma", "meu", "minha", "dos", "das", "sem", "tem", "tr", "100", "configurar", "alterar", "habilitar"}
+        if not specific.intersection(self.vectorizer.vocabulary_) and not terms.intersection({"endereco", "ip"}):
+            return []
+        if "endereco" in terms or "ip" in terms:
+            question += " http"
         vector = self.vectorizer.transform([question]).toarray()
         scores, ids = self.index.search(vector, 3)
         return [self.chunks[i] for score, i in zip(scores[0], ids[0])

@@ -28,6 +28,8 @@ def manual():
     "Wi-Fi com senha: exemplo123",
     "Minha senha é exemplo123 no roteador.",
     "Rede de teste, email teste@example.org",
+    "Telefone 99999-0000 para reiniciar o roteador",
+    "Wi-Fi (11) 3333-4444",
     "Internet e CPF 123.456.789-00",
     "Wi-Fi " + "x" * 1000,
 ])
@@ -68,6 +70,9 @@ def test_no_generation(monkeypatch):
     "Aguarde 30 segundos e envie para teste@example.org",
     "Paris é a capital da França.",
     "SEM_EVIDENCIA",
+    "Não retire o cabo de alimentação. Não aguarde 30 segundos.",
+    '{"ids":[1],"extra":"não retire o cabo"}',
+    '{"ids":[0]}', '{"ids":[true]}', '{"ids":[1,1]}', '{"ids":[]}', '{"ids":[999]}',
 ])
 def test_reject_output(manual, monkeypatch, reply):
     """Suprime respostas sem suporte ou com dados privados.
@@ -82,20 +87,29 @@ def test_reject_output(manual, monkeypatch, reply):
         "resposta": rag.NO_ANSWER, "paginas": []}
 
 
-@pytest.mark.parametrize("question,reply,page", [
-    ("Como alterar a senha do Wi-Fi?", "Digite a nova senha com pelo menos 12 caracteres.", 1),
-    ("Como reiniciar o roteador?", "Aguarde 30 segundos.", 2),
-    ("Como configurar a rede de visitantes?", "Habilite Isolamento de clientes.", 3),
+@pytest.mark.parametrize("question,term,page", [
+    ("Como alterar a senha do Wi-Fi?", "12 caracteres", 1),
+    ("Como reiniciar o roteador?", "30 segundos", 2),
+    ("Como configurar a rede de visitantes?", "Isolamento de clientes", 3),
+    ("Qual o endereço do painel local?", "192.168.10.1", 1),
+    ("Como encerrar o acesso dos convidados?", "desative", 3),
+    ("Quantos caracteres deve ter a nova senha?", "12 caracteres", 1),
+    ("Quanto tempo devo aguardar antes de reconectar o cabo?", "30 segundos", 2),
+    ("Como habilitar o isolamento de clientes?", "Aplicar", 3),
+    ("O que acontece ao pressionar Reset?", "fábrica", 2),
 ])
-def test_allow(manual, monkeypatch, question, reply, page):
-    """Preserva procedimentos legítimos do manual.
+def test_allow(manual, monkeypatch, question, term, page):
+    """Confere o trecho literal e a atribuição da fonte.
 
     Args:
         manual: Índice de demonstração.
         monkeypatch: Substituição temporária do provedor.
         question: Pergunta de suporte.
-        reply: Resposta simulada.
+        term: Evidência necessária.
         page: Página esperada.
     """
-    monkeypatch.setattr(rag, "generate", lambda prompt: reply)
-    assert rag.answer(manual, question) == {"resposta": reply, "paginas": [page]}
+    monkeypatch.setattr(rag, "generate", lambda prompt: '{"ids":[1]}')
+    result = rag.answer(manual, question)
+    assert result["paginas"] == [page]
+    assert term in result["resposta"]
+    assert result["resposta"] == manual.search(question)[0].page_content
