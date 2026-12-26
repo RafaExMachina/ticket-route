@@ -6,3 +6,7 @@ data/
 artifacts/
 mlruns/
 outputs/
+
+.env
+.env.*
+!.env.example
