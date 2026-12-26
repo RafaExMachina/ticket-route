@@ -1,6 +1,6 @@
 # TicketRoute | Triagem e consulta de manuais
 
-A API classifica chamados em inglês. A etapa 2 começa com uma busca local em português, disponível como módulo Python. O endpoint `/chat` ainda está em desenvolvimento.
+A API classifica chamados em inglês. A etapa 2 permite consultar o manual em português pelo terminal com Ollama ou Gemini. O endpoint `/chat` ainda está em desenvolvimento.
 
 ## Etapa 2 · Busca no manual
 
@@ -14,6 +14,25 @@ python -c 'from src.retrieval import ManualIndex; print(ManualIndex().search("Co
 ```
 
 O primeiro trecho deve citar a página 2 e a espera de 30 segundos.
+
+## Etapa 2 · Geração com Ollama ou Gemini
+
+Na raiz do repositório, com o ambiente virtual ativo, instale as dependências e crie sua configuração local. Variáveis exportadas no terminal têm prioridade sobre o arquivo.
+
+```bash
+uv pip install -r requirements.txt
+cp -n .env.example .env
+ollama list
+python -m src.rag "Como reiniciar o roteador?"
+```
+
+O padrão é `LLM_PROVIDER=ollama` com `qwen3.5:9b`. Escolha em `OLLAMA_MODEL` um modelo instalado que aceite chat e a opção `think=false`. O servidor deve estar ativo em `http://127.0.0.1:11434`. Se necessário, inicie `ollama serve` em outro terminal. A primeira consulta pode demorar para carregar o modelo.
+
+Para usar Gemini, defina `LLM_PROVIDER=gemini`, `GEMINI_MODEL` com um identificador disponível na sua conta e `GEMINI_API_KEY` no arquivo local. Repita a consulta. Nesse modo a pergunta e os trechos recuperados são enviados ao Google e podem consumir cota. Use somente dados fictícios durante esta etapa. Nunca versione o arquivo `.env`. Não há troca automática de provedor.
+
+A saída inclui a resposta e as páginas recuperadas. Confira se aparecem a página 2 e a espera de 30 segundos. A lista indica o contexto fornecido ao modelo e não comprova a fidelidade de cada frase. Sem trechos relevantes, o módulo responde localmente. Os guardrails adicionais e a rota HTTP serão implementados nos próximos blocos.
+
+Para testar sem chave nem servidor, execute `python -m pytest -q tests/test_retrieval.py tests/test_llm.py`. As chamadas HTTP são simuladas.
 
 ## Executar no Ubuntu com Python 3.12
 
